@@ -3,11 +3,12 @@
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { db } from "@/lib/db";
+import { db, findAccount } from "@/lib/db";
 import { createClient, isLoginRejected, markMessageRead } from "@/lib/imap";
+import { mailUrl } from "@/lib/params";
 import { isPushEndpoint } from "@/lib/push";
 import { allowAttempt, clearAttempts } from "@/lib/rate-limit";
-import { createSession, endSession, requireSession, withAccount } from "@/lib/session";
+import { addAccount, endSession, removeAccount, requireSession, withAccount } from "@/lib/session";
 import { invalidRecipients, sendMail } from "@/lib/smtp";
 
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
@@ -42,8 +43,8 @@ export async function signIn(_: string | null, formData: FormData): Promise<stri
   }
 
   clearAttempts(`email:${email}`);
-  await createSession(email, password);
-  redirect("/");
+  await addAccount(email, password);
+  redirect(mailUrl("/", { account: email }));
 }
 
 export async function signOut() {
@@ -51,9 +52,14 @@ export async function signOut() {
   redirect("/login");
 }
 
-export async function markRead(folder: string, uid: number) {
-  if (typeof folder !== "string" || !Number.isSafeInteger(uid) || uid < 1) return;
-  await withAccount((account) => markMessageRead(account, folder, uid));
+export async function removeInbox(email: string) {
+  await removeAccount(String(email));
+  redirect("/");
+}
+
+export async function markRead(email: string, folder: string, uid: number) {
+  if (typeof email !== "string" || typeof folder !== "string" || !Number.isSafeInteger(uid) || uid < 1) return;
+  await withAccount(email, (account) => markMessageRead(account, folder, uid));
   refresh();
 }
 
@@ -89,7 +95,9 @@ export async function sendMessage(formData: FormData): Promise<{ error?: string;
     ),
   };
 
-  const { account } = await requireSession();
+  const { accounts } = await requireSession();
+  const account = findAccount(accounts, text(formData, "from"));
+  if (!account || account.needs_login) return { error: "Sign in to this inbox again before sending from it." };
   try {
     return { warning: await sendMail(account, mail) };
   } catch (error) {

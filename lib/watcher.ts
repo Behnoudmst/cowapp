@@ -1,7 +1,8 @@
 import type { ImapFlow } from "imapflow";
 import { decrypt } from "./crypto.ts";
-import { db, getAccount, markNeedsLogin } from "./db.ts";
+import { db, deleteUnused, getAccount, markNeedsLogin } from "./db.ts";
 import { createClient, isLoginRejected } from "./imap.ts";
+import { mailUrl } from "./params.ts";
 import { sendPush } from "./push.ts";
 
 const MAX_RETRY_DELAY = 60_000;
@@ -20,7 +21,7 @@ function saveProgress(email: string, uid: number, uidValidity: string) {
     .run(uid, uidValidity, email);
 }
 
-export async function notifyNewMail(client: ImapFlow, email: string, notify = sendPush) {
+export async function notifyNewMail(client: ImapFlow, email: string, notify: typeof sendPush = sendPush) {
   const account = getAccount(email);
   const mailbox = client.mailbox;
   if (!account || !mailbox) return;
@@ -43,7 +44,7 @@ export async function notifyNewMail(client: ImapFlow, email: string, notify = se
       await notify(email, {
         title: (sender?.name || sender?.address || "New email").slice(0, 100),
         body: (envelope?.subject || "(no subject)").slice(0, 200),
-        url: `/message?folder=INBOX&uid=${uid}`,
+        url: mailUrl("/message", { account: email, folder: "INBOX", uid }),
         tag: `${email}-${uidValidity}-${uid}`,
       });
     }
@@ -109,8 +110,8 @@ export function startWatcher(email: string) {
         markNeedsLogin(email);
         await sendPush(email, {
           title: "Sign in again",
-          body: `The mail server no longer accepts the password for ${email}.`,
-          url: "/login",
+          body: "The mail server no longer accepts the password for this inbox.",
+          url: mailUrl("/login", { email }),
           tag: `${email}-login`,
         });
       } else {
@@ -130,7 +131,7 @@ export function startWatcher(email: string) {
 
 export function startAllWatchers() {
   db().prepare("DELETE FROM sessions WHERE expires_at < ?").run(Date.now());
-  db().exec("DELETE FROM accounts WHERE email NOT IN (SELECT email FROM sessions)");
+  deleteUnused();
   const accounts = db().prepare("SELECT email FROM accounts WHERE needs_login = 0").all();
   for (const { email } of accounts) startWatcher(email as string);
 }

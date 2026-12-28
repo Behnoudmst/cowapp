@@ -3,7 +3,7 @@ import { simpleParser, type AddressObject } from "mailparser";
 import { decrypt } from "./crypto.ts";
 import type { Account } from "./db.ts";
 
-const PAGE_SIZE = 50;
+export const PAGE_SIZE = 50;
 const FOLDER_ORDER = ["\\Inbox", "\\Drafts", "\\Sent", "\\Archive", "\\Junk", "\\Trash"];
 
 export function mailHost() {
@@ -60,7 +60,7 @@ async function listFolders(client: ImapFlow) {
 
 export type Folder = Awaited<ReturnType<typeof listFolders>>[number];
 
-export function getMailbox(account: Account, folder: string, page: number, search: string) {
+export function getMailbox(account: Account, folder: string, page: number, search: string, size = PAGE_SIZE) {
   return withImap(account, async (client) => {
     const folders = await listFolders(client);
     const showRecipient = folders.find(({ path }) => path === folder)?.specialUse === "\\Sent";
@@ -71,11 +71,11 @@ export function getMailbox(account: Account, folder: string, page: number, searc
     if (search) {
       const uids = (await client.search({ text: search }, { uid: true })) || [];
       uids.sort((a, b) => b - a);
-      range = uids.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).join(",");
-      hasOlder = uids.length > (page + 1) * PAGE_SIZE;
+      range = uids.slice(page * size, (page + 1) * size).join(",");
+      hasOlder = uids.length > (page + 1) * size;
     } else {
-      const last = mailbox.exists - page * PAGE_SIZE;
-      const first = Math.max(1, last - PAGE_SIZE + 1);
+      const last = mailbox.exists - page * size;
+      const first = Math.max(1, last - size + 1);
       range = last > 0 ? `${first}:${last}` : "";
       hasOlder = first > 1;
     }

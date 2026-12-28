@@ -6,6 +6,7 @@ import {
   FolderIcon,
   InboxIcon,
   LogOutIcon,
+  MailMinusIcon,
   type LucideIcon,
   MenuIcon,
   SendIcon,
@@ -15,7 +16,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { signOut } from "@/app/actions";
+import { removeInbox, signOut } from "@/app/actions";
+import { type Inbox, InboxList } from "@/components/inbox-list";
 import { Notifications } from "@/components/notifications";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -33,14 +35,21 @@ const icons: Record<string, LucideIcon> = {
   "\\Trash": Trash2Icon,
 };
 
-type Props = { email: string; folders: Folder[]; current: string; publicKey: string };
+type Props = {
+  inboxes: Inbox[];
+  /** Empty while all inboxes are shown. */
+  account: string;
+  folders: Folder[];
+  current: string;
+  publicKey: string;
+};
 
-export function FolderMenu({ email, folders, current, publicKey }: Props) {
+export function FolderMenu({ inboxes, account, folders, current, publicKey }: Props) {
   const [open, setOpen] = useState(false);
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger render={<Button variant="ghost" aria-label="Folders" className="size-11" />}>
+      <SheetTrigger render={<Button variant="ghost" aria-label="Menu" className="size-11" />}>
         <MenuIcon className="size-5" />
       </SheetTrigger>
       <SheetContent
@@ -49,18 +58,20 @@ export function FolderMenu({ email, folders, current, publicKey }: Props) {
         className="gap-0 overflow-y-auto pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
       >
         <SheetHeader className="flex-row items-center gap-2 py-2 pr-2">
-          <SheetTitle className="min-w-0 flex-1 truncate">{email}</SheetTitle>
+          <SheetTitle className="min-w-0 flex-1 truncate">Inboxes</SheetTitle>
           <SheetClose render={<Button variant="ghost" aria-label="Close" className="size-11" />}>
             <XIcon className="size-5" />
           </SheetClose>
         </SheetHeader>
-        <nav aria-label="Folders" className="flex flex-1 flex-col px-2">
+        <InboxList inboxes={inboxes} current={account} onNavigate={() => setOpen(false)} />
+        {folders.length > 0 && <h2 className="px-4 pt-4 pb-2 text-base font-medium">Folders</h2>}
+        <nav aria-label="Folders" className="flex flex-1 flex-col px-2 pb-4">
           {folders.map(({ path, name, specialUse }) => {
             const Icon = icons[specialUse ?? ""] ?? FolderIcon;
             return (
               <Link
                 key={path}
-                href={mailUrl("/", { folder: path })}
+                href={mailUrl("/", { account, folder: path })}
                 onClick={() => setOpen(false)}
                 aria-current={path === current ? "page" : undefined}
                 className={cn(
@@ -78,10 +89,18 @@ export function FolderMenu({ email, folders, current, publicKey }: Props) {
         <div className="px-2">
           <ThemeSwitch />
         </div>
+        {account && inboxes.length > 1 && (
+          <form action={removeInbox.bind(null, account)} onSubmit={() => setOpen(false)} className="px-2">
+            <Button type="submit" variant="ghost" className="h-12 w-full justify-start gap-3 px-3 text-base">
+              <MailMinusIcon aria-hidden className="size-5" />
+              Remove inbox
+            </Button>
+          </form>
+        )}
         <form action={signOut} className="px-2 pb-2">
           <Button type="submit" variant="ghost" className="h-12 w-full justify-start gap-3 px-3 text-base">
             <LogOutIcon aria-hidden className="size-5" />
-            Sign out
+            {inboxes.length > 1 ? "Sign out of all inboxes" : "Sign out"}
           </Button>
         </form>
       </SheetContent>

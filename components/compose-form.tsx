@@ -8,6 +8,7 @@ import { sendMessage } from "@/app/actions";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { buildReply } from "@/lib/reply";
 import { cn } from "@/lib/utils";
@@ -18,8 +19,17 @@ const row = "flex items-center gap-2 border-b px-4 focus-within:border-primary f
 const label = "w-16 shrink-0 font-normal text-muted-foreground";
 const field = "rounded-none border-0 px-0 focus-visible:ring-0 md:text-base dark:bg-transparent";
 
-export function ComposeForm({ reply }: { reply?: ReturnType<typeof buildReply> }) {
+type Props = {
+  accounts: string[];
+  from: string;
+  /** Where Close and a finished Send lead. */
+  back: string;
+  reply?: ReturnType<typeof buildReply>;
+};
+
+export function ComposeForm({ accounts, from, back, reply }: Props) {
   const router = useRouter();
+  const [sender, setSender] = useState(from);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [warning, setWarning] = useState("");
@@ -41,8 +51,9 @@ export function ComposeForm({ reply }: { reply?: ReturnType<typeof buildReply> }
       if (result.error) return setError(result.error);
       // Next keeps recently visited pages alive, so the sent text has to be cleared.
       form.reset();
+      setSender(from);
       if (result.warning) setWarning(result.warning);
-      else router.push("/");
+      else router.push(back);
     } catch {
       setError("The connection was lost. Check your Sent folder before trying again.");
     } finally {
@@ -53,7 +64,7 @@ export function ComposeForm({ reply }: { reply?: ReturnType<typeof buildReply> }
   return (
     <form onSubmit={submit} className="flex flex-1 flex-col">
       <header className="sticky top-0 z-10 flex items-center gap-1 bg-background px-2 py-2">
-        <Link href="/" aria-label="Close" className={cn(buttonVariants({ variant: "ghost" }), "size-11")}>
+        <Link href={back} aria-label="Close" className={cn(buttonVariants({ variant: "ghost" }), "size-11")}>
           <XIcon className="size-5" />
         </Link>
         <h1 className="flex-1 text-xl font-semibold">{reply ? "Reply" : "New message"}</h1>
@@ -72,6 +83,30 @@ export function ComposeForm({ reply }: { reply?: ReturnType<typeof buildReply> }
           <p role="alert" className="mx-4 mb-2 rounded-xl bg-muted p-3 text-sm">
             {warning}
           </p>
+        )}
+        {accounts.length > 1 ? (
+          <div className={row}>
+            <Label htmlFor="from" className={label}>From</Label>
+            <Select
+              name="from"
+              // The chosen inbox can be removed while this page is kept alive.
+              value={accounts.includes(sender) ? sender : from}
+              onValueChange={(email) => setSender(email ?? from)}
+            >
+              <SelectTrigger id="from" className={cn(field, "min-w-0 flex-1 text-base data-[size=default]:h-12")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {accounts.map((email) => (
+                  <SelectItem key={email} value={email} className="min-h-11 text-base">
+                    {email}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : (
+          <input type="hidden" name="from" defaultValue={from} />
         )}
         <div className={row}>
           <Label htmlFor="to" className={label}>To</Label>

@@ -12,6 +12,11 @@ export default function ErrorPage({ retry }: { retry: () => void }) {
       <Button className="mt-3 h-11 px-5" onClick={() => retry()}>
         Try again
       </Button>
+      {/* A full page load, because this screen stays when only the inbox in the address changes. */}
+      {/* eslint-disable-next-line @next/next/no-location-assign-relative-destination */}
+      <Button variant="ghost" className="h-11 px-5" onClick={() => window.location.assign("/")}>
+        Go to start page
+      </Button>
     </main>
   );
 }

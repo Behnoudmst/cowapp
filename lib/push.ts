@@ -72,12 +72,19 @@ export async function deliver(
 export async function sendPush(
   email: string,
   notification: { title: string; body: string; url: string; tag: string },
+  send: (subscription: Subscription, payload: string) => Promise<void> = deliver,
 ) {
   const subscriptions = db()
     .prepare(
-      "SELECT endpoint, keys FROM subscriptions JOIN sessions USING (token_hash) WHERE email = ? AND expires_at > ?",
+      `SELECT endpoint, keys,
+         (SELECT COUNT(*) FROM session_accounts WHERE token_hash = sessions.token_hash) AS inboxes
+       FROM subscriptions JOIN sessions USING (token_hash) JOIN session_accounts USING (token_hash)
+       WHERE email = ? AND expires_at > ?`,
     )
-    .all(email, Date.now()) as Subscription[];
+    .all(email, Date.now()) as (Subscription & { inboxes: number })[];
   // Not awaited: one slow or failing device must not hold up the others or the next email.
-  for (const subscription of subscriptions) void deliver(subscription, JSON.stringify(notification));
+  for (const { endpoint, keys, inboxes } of subscriptions) {
+    const body = inboxes > 1 ? `${notification.body}\n${email}` : notification.body;
+    void send({ endpoint, keys }, JSON.stringify({ ...notification, body }));
+  }
 }

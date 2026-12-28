@@ -33,15 +33,18 @@ async function Message({ searchParams }: { searchParams: SearchParams }) {
   const folder = textParam(params.folder) || "INBOX";
   const uid = numberParam(params.uid);
   if (!uid) notFound();
-  const message = await withAccount((account) => getMessage(account, folder, uid));
+  const { account, message } = await withAccount(textParam(params.account), async (account) => ({
+    account: account.email,
+    message: await getMessage(account, folder, uid),
+  }));
   if (!message) notFound();
 
   return (
     <>
-      {!message.seen && <MarkRead folder={folder} uid={uid} />}
+      {!message.seen && <MarkRead account={account} folder={folder} uid={uid} />}
       <header className="sticky top-0 z-10 bg-background px-2 py-2">
         <Link
-          href={mailUrl("/", { folder })}
+          href={textParam(params.all) ? "/" : mailUrl("/", { account, folder })}
           aria-label="Back"
           className={cn(buttonVariants({ variant: "ghost" }), "size-11")}
         >
@@ -64,7 +67,7 @@ async function Message({ searchParams }: { searchParams: SearchParams }) {
             {message.attachments.map(({ index, name, size }) => (
               <li key={index} className="max-w-full">
                 <a
-                  href={mailUrl("/attachment", { folder, uid, index })}
+                  href={mailUrl("/attachment", { account, folder, uid, index })}
                   download
                   className={cn(buttonVariants({ variant: "outline" }), "h-11 max-w-full px-3")}
                 >
@@ -76,9 +79,9 @@ async function Message({ searchParams }: { searchParams: SearchParams }) {
             ))}
           </ul>
         )}
-        <MessageBody key={`${folder}:${uid}`} html={message.html} text={message.text} />
+        <MessageBody key={`${account}:${folder}:${uid}`} html={message.html} text={message.text} />
       </main>
-      <FloatingLink href={mailUrl("/compose", { folder, uid })} label="Reply" icon={ReplyIcon} />
+      <FloatingLink href={mailUrl("/compose", { account, folder, uid })} label="Reply" icon={ReplyIcon} />
     </>
   );
 }

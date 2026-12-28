@@ -3,10 +3,17 @@ import Form from "next/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-export function SearchForm({ folder, search }: { folder: string; search: string }) {
+export function SearchForm({ account, folder, search }: { account: string; folder: string; search: string }) {
+  const label = account ? "Search this folder" : "Search all inboxes";
+
   return (
     <Form action="/" role="search" className="relative">
-      <input type="hidden" name="folder" value={folder} />
+      {account && (
+        <>
+          <input type="hidden" name="account" value={account} />
+          <input type="hidden" name="folder" value={folder} />
+        </>
+      )}
       <Button
         type="submit"
         variant="ghost"
@@ -19,8 +26,8 @@ export function SearchForm({ folder, search }: { folder: string; search: string 
         name="q"
         type="search"
         defaultValue={search}
-        aria-label="Search this folder"
-        placeholder="Search this folder"
+        aria-label={label}
+        placeholder={label}
         className="h-11 rounded-full border-transparent bg-muted pr-4 pl-11 md:text-base dark:bg-muted"
       />
     </Form>

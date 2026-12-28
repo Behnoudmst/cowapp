@@ -4,8 +4,8 @@ import { numberParam, textParam } from "@/lib/params";
 import { withAccount } from "@/lib/session";
 
 export async function GET(request: NextRequest) {
-  const { folder, uid, index } = Object.fromEntries(request.nextUrl.searchParams);
-  const attachment = await withAccount((account) =>
+  const { account: email, folder, uid, index } = Object.fromEntries(request.nextUrl.searchParams);
+  const attachment = await withAccount(textParam(email), (account) =>
     getAttachment(account, textParam(folder), numberParam(uid), numberParam(index)),
   );
   if (!attachment) return new Response("Attachment not found", { status: 404 });

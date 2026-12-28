@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-export function LoginForm() {
+export function LoginForm({ email }: { email: string }) {
   const [error, submit, pending] = useActionState(signIn, null);
 
   return (
@@ -21,7 +21,7 @@ export function LoginForm() {
     >
       <div className="space-y-2">
         <Label htmlFor="email">Email address</Label>
-        <Input id="email" name="email" type="email" autoComplete="username" required className="h-12 px-3 md:text-base" />
+        <Input id="email" name="email" type="email" autoComplete="username" defaultValue={email} required className="h-12 px-3 md:text-base" />
       </div>
       <div className="space-y-2">
         <Label htmlFor="password">Password</Label>

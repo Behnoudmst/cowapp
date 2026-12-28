@@ -20,7 +20,8 @@ Keep the `cowapp-data` volume and the generated key. If either is lost, everyone
 - **Android:** open the site in Chrome, choose Install app from the menu, sign in and turn on notifications.
 
 Mailboxes with two-factor sign-in need a mailcow app password with IMAP and SMTP access.
-Use the same password on all your devices: signing in with a different one signs the others out.
+Use the same password on all your devices: signing in with a different one removes that inbox from the others.
+To use several mailboxes of the same server, open the menu and choose Add inbox.
 Only mail that arrives in the Inbox sends a notification.
 
 ## Develop

@@ -2,12 +2,24 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import type { ImapFlow } from "imapflow";
 import { decrypt, encrypt } from "./crypto.ts";
-import { db, getAccount, markNeedsLogin, saveAccount } from "./db.ts";
+import { mergeInboxes } from "./all-inboxes.ts";
+import {
+  db,
+  deleteUnused,
+  findAccount,
+  getAccount,
+  getSessionAccounts,
+  linkAccount,
+  markNeedsLogin,
+  saveAccount,
+  unlinkAccount,
+} from "./db.ts";
 import { htmlToText, isLoginRejected } from "./imap.ts";
-import { deliver, isPushEndpoint } from "./push.ts";
+import { deliver, isPushEndpoint, sendPush } from "./push.ts";
 import { allowAttempt, clearAttempts } from "./rate-limit.ts";
 import { buildReply } from "./reply.ts";
 import { invalidRecipients } from "./smtp.ts";
@@ -15,6 +27,116 @@ import { notifyNewMail } from "./watcher.ts";
 
 process.env.ENCRYPTION_KEY = "test-key-that-is-at-least-32-characters-long";
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "cowapp-test-"));
+
+const inOneHour = Date.now() + 60 * 60 * 1000;
+
+function addSession(hash: string, ...emails: string[]) {
+  db().prepare("INSERT INTO sessions VALUES (?, ?)").run(hash, inOneHour);
+  for (const email of emails) linkAccount(hash, email);
+}
+
+// First, because it prepares the database file that all tests share.
+test("a database from before several inboxes keeps its sessions and notifications", () => {
+  const old = new DatabaseSync(join(process.env.DATA_DIR!, "cowapp.db"));
+  old.exec(`
+    CREATE TABLE accounts (email TEXT PRIMARY KEY, password_enc TEXT NOT NULL, last_uid INTEGER, uid_validity TEXT,
+      needs_login INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE sessions (token_hash TEXT PRIMARY KEY,
+      email TEXT NOT NULL REFERENCES accounts(email) ON DELETE CASCADE, expires_at INTEGER NOT NULL);
+    CREATE TABLE subscriptions (endpoint TEXT PRIMARY KEY,
+      token_hash TEXT NOT NULL REFERENCES sessions(token_hash) ON DELETE CASCADE, keys TEXT NOT NULL, gone_since INTEGER);
+    INSERT INTO accounts (email, password_enc) VALUES ('old@example.com', '');
+    INSERT INTO sessions VALUES ('old', 'old@example.com', ${inOneHour});
+    INSERT INTO subscriptions VALUES ('old', 'old', '{}', NULL);
+  `);
+  old.close();
+
+  const check = () => {
+    assert.deepEqual(getSessionAccounts("old").map(({ email }) => email), ["old@example.com"]);
+    assert.ok(db().prepare("SELECT 1 FROM subscriptions WHERE endpoint = 'old'").get());
+  };
+  check();
+  db().close();
+  delete (globalThis as { cowappDb?: DatabaseSync }).cowappDb;
+  check();
+  db().exec("DELETE FROM sessions");
+});
+
+test("inboxes can be added and removed one by one", () => {
+  saveAccount("one@example.com", "pw");
+  saveAccount("two@example.com", "pw");
+  addSession("phone", "two@example.com", "one@example.com");
+  addSession("tablet", "two@example.com");
+  const emails = (hash: string) => getSessionAccounts(hash).map(({ email }) => email);
+  assert.deepEqual(emails("phone"), ["two@example.com", "one@example.com"]);
+
+  unlinkAccount("phone", "two@example.com");
+  assert.ok(!deleteUnused().includes("two@example.com"), "still used by the tablet");
+  assert.deepEqual(emails("phone"), ["one@example.com"]);
+  unlinkAccount("phone", "one@example.com");
+  assert.ok(deleteUnused().includes("one@example.com"));
+  assert.equal(db().prepare("SELECT 1 FROM sessions WHERE token_hash = 'phone'").get(), undefined);
+  db().prepare("UPDATE sessions SET expires_at = 0 WHERE token_hash = 'tablet'").run();
+  assert.deepEqual(emails("tablet"), [], "an expired session has no inboxes");
+});
+
+test("a device can only open its own inboxes", () => {
+  for (const email of ["mine@example.com", "also-mine@example.com", "stranger@example.com"]) saveAccount(email, "pw");
+  addSession("one", "mine@example.com");
+  addSession("two", "mine@example.com", "also-mine@example.com");
+  addSession("stranger", "stranger@example.com");
+  const find = (hash: string, email: string) => findAccount(getSessionAccounts(hash), email)?.email;
+
+  assert.equal(find("two", "also-mine@example.com"), "also-mine@example.com");
+  assert.equal(find("one", "stranger@example.com"), undefined);
+  assert.equal(find("two", "stranger@example.com"), undefined);
+  assert.equal(find("one", ""), "mine@example.com");
+  assert.equal(find("two", ""), undefined, "unclear which inbox is meant");
+  assert.equal(find("unknown", ""), undefined);
+});
+
+test("all inboxes are merged by date, page by page", () => {
+  const inbox = (account: string, count: number, minute: number, hasOlder = false) => ({
+    account,
+    hasOlder,
+    messages: Array.from({ length: count }, (_, index) => ({
+      uid: count - index,
+      person: "",
+      subject: "",
+      seen: true,
+      date: new Date(Date.UTC(2026, 0, 1) - (index * 2 + minute) * 60_000).toISOString(),
+    })),
+  });
+  const first = mergeInboxes([inbox("a", 40, 0), inbox("b", 40, 1)], 0);
+  assert.deepEqual(first.messages.slice(0, 4).map(({ account }) => account), ["a", "b", "a", "b"]);
+  assert.equal(first.messages.length, 50);
+  assert.ok(first.hasOlder);
+  const second = mergeInboxes([inbox("a", 40, 0), inbox("b", 40, 1)], 1);
+  assert.equal(second.messages.length, 30);
+  assert.ok(second.messages[0].date < first.messages[49].date);
+  assert.ok(!second.hasOlder);
+  assert.ok(mergeInboxes([inbox("a", 50, 0, true)], 0).hasOlder);
+});
+
+test("a push reaches the device for each inbox and names it only when there are several", async () => {
+  saveAccount("x@example.com", "pw");
+  saveAccount("y@example.com", "pw");
+  addSession("both", "x@example.com", "y@example.com");
+  addSession("single", "x@example.com");
+  for (const hash of ["both", "single"]) {
+    db().prepare("INSERT INTO subscriptions (endpoint, token_hash, keys) VALUES (?, ?, '{}')").run(hash, hash);
+  }
+  const push = async (email: string) => {
+    const sent: Record<string, string> = {};
+    await sendPush(email, { title: "", body: "Hi", url: "", tag: "" }, async ({ endpoint }, payload) => {
+      sent[endpoint] = JSON.parse(payload).body;
+    });
+    return sent;
+  };
+  assert.deepEqual(await push("x@example.com"), { both: "Hi\nx@example.com", single: "Hi" });
+  assert.deepEqual(await push("y@example.com"), { both: "Hi\ny@example.com" });
+  db().exec("DELETE FROM sessions");
+});
 
 test("passwords survive encryption, and tampering is detected", () => {
   const encrypted = encrypt("pässword");
@@ -24,20 +146,20 @@ test("passwords survive encryption, and tampering is detected", () => {
   assert.throws(() => decrypt(bytes.toString("base64")), isLoginRejected, "asks for a new sign-in");
 });
 
-test("a changed password signs out the other devices", () => {
+test("a changed password removes the inbox from other devices only", () => {
   const email = "thief@example.com";
-  const addSession = (hash: string) =>
-    db().prepare("INSERT INTO sessions VALUES (?, ?, 0)").run(hash, email);
   const sessions = () =>
-    db().prepare("SELECT token_hash FROM sessions WHERE email = ? ORDER BY token_hash").all(email).map((row) => row.token_hash);
+    db().prepare("SELECT token_hash FROM session_accounts WHERE email = ? ORDER BY token_hash").all(email).map((row) => row.token_hash);
 
   saveAccount(email, "old");
-  addSession("owner");
-  addSession("thief");
+  saveAccount("other@example.com", "pw");
+  addSession("owner", email);
+  addSession("thief", email, "other@example.com");
   saveAccount(email, "old");
   assert.deepEqual(sessions(), ["owner", "thief"], "the same password keeps everyone signed in");
   saveAccount(email, "new", "owner");
   assert.deepEqual(sessions(), ["owner"]);
+  assert.deepEqual(getSessionAccounts("thief").map((account) => account.email), ["other@example.com"]);
   saveAccount(email, "newer");
   assert.deepEqual(sessions(), [], "a new device keeps none of the old ones");
 });
@@ -111,7 +233,7 @@ test("only real push services are accepted", () => {
 
 test("a push answered with 410 is retried, and only a lasting 410 removes the device", async () => {
   db().prepare("INSERT INTO accounts (email, password_enc) VALUES ('p@example.com', '')").run();
-  db().prepare("INSERT INTO sessions VALUES ('hash', 'p@example.com', 0)").run();
+  db().prepare("INSERT INTO sessions VALUES ('hash', 0)").run();
   db().prepare("INSERT INTO subscriptions (endpoint, token_hash, keys) VALUES ('e', 'hash', '{}')").run();
   const row = () =>
     db().prepare("SELECT gone_since FROM subscriptions").get() as { gone_since: number | null } | undefined;
