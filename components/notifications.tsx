@@ -1,5 +1,6 @@
 "use client";
 
+import { BellIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { subscribe, unsubscribe } from "@/app/actions";
 import { Button } from "@/components/ui/button";
@@ -90,15 +91,18 @@ export function Notifications({ publicKey, promptOnly }: { publicKey: string; pr
   if (status === "loading" || (promptOnly && (status === "on" || status === "unsupported"))) return null;
 
   return (
-    <section aria-label="Notifications" className="space-y-3 border-b bg-muted p-4 text-sm">
-      <p>{explanations[status]}</p>
+    <section aria-label="Notifications" className="mx-4 mb-3 space-y-3 rounded-xl bg-muted p-4 text-sm">
+      <p className="flex gap-3">
+        <BellIcon aria-hidden className="size-5 shrink-0 text-primary" />
+        {explanations[status]}
+      </p>
       {error && (
         <p role="alert" className="text-destructive">
           {error}
         </p>
       )}
       {(status === "on" || status === "off") && (
-        <Button variant={status === "on" ? "outline" : "default"} disabled={pending} onClick={toggle} className="h-11 px-4">
+        <Button variant={status === "on" ? "outline" : "default"} disabled={pending} onClick={toggle} className="h-11 w-full">
           {status === "on" ? "Turn off notifications" : "Turn on notifications"}
         </Button>
       )}

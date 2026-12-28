@@ -1,10 +1,13 @@
-import { PenLineIcon } from "lucide-react";
+import { InboxIcon, PenLineIcon, SearchXIcon } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
+import { FloatingLink } from "@/components/floating-link";
 import { FolderMenu } from "@/components/folder-menu";
+import { LoadingList } from "@/components/loading";
 import { LocalTime } from "@/components/local-time";
 import { Notifications } from "@/components/notifications";
 import { SearchForm } from "@/components/search-form";
+import { SenderAvatar } from "@/components/sender-avatar";
 import { buttonVariants } from "@/components/ui/button";
 import { getMailbox } from "@/lib/imap";
 import { mailUrl, numberParam, type SearchParams, textParam } from "@/lib/params";
@@ -14,7 +17,7 @@ import { cn } from "@/lib/utils";
 
 export default function MailboxPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <Suspense fallback={<p className="p-6 text-muted-foreground">Loading mail…</p>}>
+    <Suspense fallback={<LoadingList />}>
       <Mailbox searchParams={searchParams} />
     </Suspense>
   );
@@ -30,38 +33,57 @@ async function Mailbox({ searchParams }: { searchParams: SearchParams }) {
     ...(await getMailbox(account, folder, page, search)),
   }));
   const { publicKey } = vapidKeys();
+  const EmptyIcon = search ? SearchXIcon : InboxIcon;
   const link = cn(buttonVariants({ variant: "outline" }), "h-11 px-4");
 
   return (
     <>
-      <header className="sticky top-0 z-10 flex items-center gap-2 border-b bg-background px-2 py-2">
+      <header className="sticky top-0 z-10 flex items-center gap-1 bg-background px-2 py-2">
         <FolderMenu email={email} folders={folders} current={folder} publicKey={publicKey} />
-        <h1 className="min-w-0 flex-1 truncate text-lg font-semibold">
+        <h1 className="min-w-0 flex-1 truncate text-xl font-semibold">
           {folders.find(({ path }) => path === folder)?.name ?? folder}
         </h1>
-        <SearchForm key={`${folder}:${search}`} folder={folder} search={search} />
       </header>
-      <Notifications publicKey={publicKey} promptOnly />
-      <main className="flex-1 pb-24">
-        {messages.length === 0 && (
-          <p className="p-6 text-center text-muted-foreground">
-            {search ? `Nothing found for “${search}”.` : "No messages here."}
-          </p>
+      <main className="flex-1 pb-28">
+        <div className="px-4 pb-3">
+          <SearchForm key={`${folder}:${search}`} folder={folder} search={search} />
+        </div>
+        <Notifications publicKey={publicKey} promptOnly />
+        {search && (
+          <div className="flex items-center justify-between gap-2 pr-2 pl-4 text-sm text-muted-foreground">
+            <p className="min-w-0 truncate">Results for “{search}”</p>
+            <Link href={mailUrl("/", { folder })} className={cn(buttonVariants({ variant: "ghost" }), "h-11 px-3 text-primary")}>
+              Clear
+            </Link>
+          </div>
         )}
-        <ul className="divide-y">
+        {messages.length === 0 && (
+          <div className="flex flex-col items-center gap-3 px-6 py-20 text-center text-muted-foreground">
+            <EmptyIcon aria-hidden className="size-10" strokeWidth={1.5} />
+            <p>{search ? "Nothing found. Try another word." : "No messages here."}</p>
+          </div>
+        )}
+        <ul className="px-2">
           {messages.map(({ uid, person, subject, date, seen }) => (
             <li key={uid}>
-              <Link href={mailUrl("/message", { folder, uid })} className="block px-4 py-3 hover:bg-muted">
-                <span className={`flex items-center gap-2 ${seen ? "" : "font-semibold"}`}>
-                  {!seen && (
-                    <span className="size-2 shrink-0 rounded-full bg-blue-600 dark:bg-blue-400">
-                      <span className="sr-only">Unread</span>
-                    </span>
-                  )}
-                  <span className="min-w-0 flex-1 truncate">{person}</span>
-                  <LocalTime date={date} className="text-xs font-normal text-muted-foreground" />
+              <Link
+                href={mailUrl("/message", { folder, uid })}
+                className="flex items-center gap-3 rounded-xl px-2 py-3 transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-muted"
+              >
+                <SenderAvatar name={person} highlight={!seen} />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline gap-2">
+                    {!seen && <span className="sr-only">Unread</span>}
+                    <span className={cn("min-w-0 flex-1 truncate", !seen && "font-semibold")}>{person}</span>
+                    <LocalTime
+                      date={date}
+                      className={cn("shrink-0 text-xs", seen ? "text-muted-foreground" : "font-semibold text-primary")}
+                    />
+                  </span>
+                  <span className={cn("block truncate text-sm", seen ? "text-muted-foreground" : "font-medium")}>
+                    {subject}
+                  </span>
                 </span>
-                <span className="block truncate text-sm text-muted-foreground">{subject}</span>
               </Link>
             </li>
           ))}
@@ -84,13 +106,7 @@ async function Mailbox({ searchParams }: { searchParams: SearchParams }) {
           </nav>
         )}
       </main>
-      <Link
-        href="/compose"
-        aria-label="New message"
-        className={cn(buttonVariants(), "fixed right-5 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] size-14 rounded-full shadow-lg")}
-      >
-        <PenLineIcon className="size-6" />
-      </Link>
+      <FloatingLink href="/compose" label="Compose" icon={PenLineIcon} />
     </>
   );
 }

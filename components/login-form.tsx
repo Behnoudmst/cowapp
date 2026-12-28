@@ -11,7 +11,7 @@ export function LoginForm() {
 
   return (
     <form
-      className="space-y-4"
+      className="space-y-5"
       // Not the action prop: React would clear the fields after a failed attempt.
       onSubmit={(event) => {
         event.preventDefault();
@@ -21,7 +21,7 @@ export function LoginForm() {
     >
       <div className="space-y-2">
         <Label htmlFor="email">Email address</Label>
-        <Input id="email" name="email" type="email" autoComplete="username" required className="h-11" />
+        <Input id="email" name="email" type="email" autoComplete="username" required className="h-12 px-3 md:text-base" />
       </div>
       <div className="space-y-2">
         <Label htmlFor="password">Password</Label>
@@ -32,18 +32,18 @@ export function LoginForm() {
           autoComplete="current-password"
           required
           aria-describedby="password-hint"
-          className="h-11"
+          className="h-12 px-3 md:text-base"
         />
         <p id="password-hint" className="text-sm text-muted-foreground">
           If you use two-factor sign-in, create an app password for IMAP and SMTP in mailcow and use it here.
         </p>
       </div>
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">
           {error}
         </p>
       )}
-      <Button type="submit" disabled={pending} className="h-11 w-full">
+      <Button type="submit" disabled={pending} className="h-12 w-full text-base">
         {pending ? "Signing in…" : "Sign in"}
       </Button>
     </form>

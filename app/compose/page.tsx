@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ComposeForm } from "@/components/compose-form";
+import { LoadingPage } from "@/components/loading";
 import { getMessage, htmlToText } from "@/lib/imap";
 import { numberParam, type SearchParams, textParam } from "@/lib/params";
 import { buildReply } from "@/lib/reply";
@@ -8,7 +9,7 @@ import { requireSession, withAccount } from "@/lib/session";
 
 export default function ComposePage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <Suspense fallback={<p className="p-6 text-muted-foreground">Loading…</p>}>
+    <Suspense fallback={<LoadingPage label="Loading…" />}>
       <Compose searchParams={searchParams} />
     </Suspense>
   );

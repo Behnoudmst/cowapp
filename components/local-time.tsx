@@ -7,9 +7,10 @@ const subscribe = () => () => {};
 function format(date: string, full?: boolean) {
   const value = new Date(date);
   if (full) return value.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-  return value.toDateString() === new Date().toDateString()
-    ? value.toLocaleTimeString(undefined, { timeStyle: "short" })
-    : value.toLocaleDateString(undefined, { dateStyle: "medium" });
+  const now = new Date();
+  if (value.toDateString() === now.toDateString()) return value.toLocaleTimeString(undefined, { timeStyle: "short" });
+  const year = value.getFullYear() === now.getFullYear() ? undefined : "numeric";
+  return value.toLocaleDateString(undefined, { month: "short", day: "numeric", year });
 }
 
 /** Formats in the phone's time zone, which the server does not know. */

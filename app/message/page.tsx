@@ -2,9 +2,12 @@ import { ArrowLeftIcon, PaperclipIcon, ReplyIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { FloatingLink } from "@/components/floating-link";
+import { LoadingPage } from "@/components/loading";
 import { LocalTime } from "@/components/local-time";
 import { MarkRead } from "@/components/mark-read";
 import { MessageBody } from "@/components/message-body";
+import { SenderAvatar } from "@/components/sender-avatar";
 import { buttonVariants } from "@/components/ui/button";
 import { getMessage } from "@/lib/imap";
 import { mailUrl, numberParam, type SearchParams, textParam } from "@/lib/params";
@@ -13,7 +16,7 @@ import { cn } from "@/lib/utils";
 
 export default function MessagePage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <Suspense fallback={<p className="p-6 text-muted-foreground">Loading message…</p>}>
+    <Suspense fallback={<LoadingPage label="Loading message…" />}>
       <Message searchParams={searchParams} />
     </Suspense>
   );
@@ -36,7 +39,7 @@ async function Message({ searchParams }: { searchParams: SearchParams }) {
   return (
     <>
       {!message.seen && <MarkRead folder={folder} uid={uid} />}
-      <header className="sticky top-0 z-10 flex justify-between border-b bg-background px-2 py-2">
+      <header className="sticky top-0 z-10 bg-background px-2 py-2">
         <Link
           href={mailUrl("/", { folder })}
           aria-label="Back"
@@ -44,20 +47,17 @@ async function Message({ searchParams }: { searchParams: SearchParams }) {
         >
           <ArrowLeftIcon className="size-5" />
         </Link>
-        <Link
-          href={mailUrl("/compose", { folder, uid })}
-          className={cn(buttonVariants({ variant: "ghost" }), "h-11 px-4")}
-        >
-          <ReplyIcon className="size-5" /> Reply
-        </Link>
       </header>
-      <main className="flex-1">
-        <div className="space-y-1 p-4 text-sm break-words text-muted-foreground">
-          <h1 className="text-xl font-semibold text-foreground">{message.subject}</h1>
-          <p className="text-foreground">{message.from}</p>
-          <p>To: {message.to}</p>
-          {message.cc && <p>Cc: {message.cc}</p>}
-          {message.date && <LocalTime date={message.date} full />}
+      <main className="flex-1 pb-28">
+        <h1 className="px-4 text-2xl font-semibold text-balance break-words">{message.subject}</h1>
+        <div className="flex gap-3 px-4 py-4 text-sm text-muted-foreground">
+          <SenderAvatar name={message.from} />
+          <div className="min-w-0 flex-1 space-y-0.5 break-words">
+            <p className="text-base font-medium text-foreground">{message.from}</p>
+            <p>To: {message.to}</p>
+            {message.cc && <p>Cc: {message.cc}</p>}
+            {message.date && <LocalTime date={message.date} full />}
+          </div>
         </div>
         {message.attachments.length > 0 && (
           <ul aria-label="Attachments" className="flex flex-wrap gap-2 px-4 pb-4">
@@ -68,7 +68,7 @@ async function Message({ searchParams }: { searchParams: SearchParams }) {
                   download
                   className={cn(buttonVariants({ variant: "outline" }), "h-11 max-w-full px-3")}
                 >
-                  <PaperclipIcon />
+                  <PaperclipIcon aria-hidden />
                   <span className="truncate">{name}</span>
                   <span className="text-muted-foreground">{formatSize(size)}</span>
                 </a>
@@ -78,6 +78,7 @@ async function Message({ searchParams }: { searchParams: SearchParams }) {
         )}
         <MessageBody key={`${folder}:${uid}`} html={message.html} text={message.text} />
       </main>
+      <FloatingLink href={mailUrl("/compose", { folder, uid })} label="Reply" icon={ReplyIcon} />
     </>
   );
 }

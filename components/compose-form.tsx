@@ -1,6 +1,6 @@
 "use client";
 
-import { XIcon } from "lucide-react";
+import { SendIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
@@ -13,6 +13,10 @@ import type { buildReply } from "@/lib/reply";
 import { cn } from "@/lib/utils";
 
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+
+const row = "flex items-center gap-2 border-b px-4 focus-within:border-primary focus-within:shadow-[inset_0_-1px_0_var(--primary)]";
+const label = "w-16 shrink-0 font-normal text-muted-foreground";
+const field = "rounded-none border-0 px-0 focus-visible:ring-0 md:text-base dark:bg-transparent";
 
 export function ComposeForm({ reply }: { reply?: ReturnType<typeof buildReply> }) {
   const router = useRouter();
@@ -48,46 +52,45 @@ export function ComposeForm({ reply }: { reply?: ReturnType<typeof buildReply> }
 
   return (
     <form onSubmit={submit} className="flex flex-1 flex-col">
-      <header className="sticky top-0 z-10 flex items-center gap-2 border-b bg-background px-2 py-2">
+      <header className="sticky top-0 z-10 flex items-center gap-1 bg-background px-2 py-2">
         <Link href="/" aria-label="Close" className={cn(buttonVariants({ variant: "ghost" }), "size-11")}>
           <XIcon className="size-5" />
         </Link>
-        <h1 className="flex-1 text-lg font-semibold">{reply ? "Reply" : "New message"}</h1>
-        <Button type="submit" disabled={pending} className="h-11 px-4">
+        <h1 className="flex-1 text-xl font-semibold">{reply ? "Reply" : "New message"}</h1>
+        <Button type="submit" disabled={pending} className="h-11 rounded-full px-5">
+          <SendIcon aria-hidden />
           {pending ? "Sending…" : "Send"}
         </Button>
       </header>
-      <main className="flex flex-1 flex-col gap-4 p-4">
+      <main className="flex flex-1 flex-col">
         {error && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="mx-4 mb-2 rounded-xl bg-destructive/10 p-3 text-sm text-destructive">
             {error}
           </p>
         )}
         {warning && (
-          <p role="alert" className="rounded-lg bg-muted p-3 text-sm">
+          <p role="alert" className="mx-4 mb-2 rounded-xl bg-muted p-3 text-sm">
             {warning}
           </p>
         )}
-        <div className="space-y-2">
-          <Label htmlFor="to">To</Label>
-          <Input id="to" name="to" type="text" inputMode="email" autoCapitalize="none" autoComplete="email" required defaultValue={reply?.to} className="h-11" />
+        <div className={row}>
+          <Label htmlFor="to" className={label}>To</Label>
+          <Input id="to" name="to" type="text" inputMode="email" autoCapitalize="none" autoComplete="email" required defaultValue={reply?.to} className={cn(field, "h-12")} />
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="cc">Cc</Label>
-          <Input id="cc" name="cc" type="text" inputMode="email" autoCapitalize="none" className="h-11" />
+        <div className={row}>
+          <Label htmlFor="cc" className={label}>Cc</Label>
+          <Input id="cc" name="cc" type="text" inputMode="email" autoCapitalize="none" className={cn(field, "h-12")} />
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="subject">Subject</Label>
-          <Input id="subject" name="subject" defaultValue={reply?.subject} className="h-11" />
+        <div className={row}>
+          <Label htmlFor="subject" className={label}>Subject</Label>
+          <Input id="subject" name="subject" defaultValue={reply?.subject} className={cn(field, "h-12")} />
         </div>
-        <div className="flex flex-1 flex-col gap-2">
-          <Label htmlFor="body">Message</Label>
-          <Textarea id="body" name="body" defaultValue={reply?.text} className="min-h-60 flex-1" />
+        <div className={row}>
+          <Label htmlFor="attachments" className={label}>Attach</Label>
+          <Input id="attachments" name="attachments" type="file" multiple className={cn(field, "h-12 py-2 text-sm text-muted-foreground file:mr-3 file:h-8 file:rounded-full file:bg-secondary file:px-3 file:text-secondary-foreground md:text-sm")} />
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="attachments">Attachments</Label>
-          <Input id="attachments" name="attachments" type="file" multiple className="h-11" />
-        </div>
+        <Label htmlFor="body" className="sr-only">Message</Label>
+        <Textarea id="body" name="body" placeholder="Write your message" defaultValue={reply?.text} className={cn(field, "min-h-60 flex-1 p-4")} />
         <input type="hidden" name="inReplyTo" defaultValue={reply?.inReplyTo} />
         <input type="hidden" name="references" defaultValue={reply?.references} />
       </main>
