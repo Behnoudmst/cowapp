@@ -1,0 +1,83 @@
+import { ArrowLeftIcon, PaperclipIcon, ReplyIcon } from "lucide-react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { LocalTime } from "@/components/local-time";
+import { MarkRead } from "@/components/mark-read";
+import { MessageBody } from "@/components/message-body";
+import { buttonVariants } from "@/components/ui/button";
+import { getMessage } from "@/lib/imap";
+import { mailUrl, numberParam, type SearchParams, textParam } from "@/lib/params";
+import { withAccount } from "@/lib/session";
+import { cn } from "@/lib/utils";
+
+export default function MessagePage({ searchParams }: { searchParams: SearchParams }) {
+  return (
+    <Suspense fallback={<p className="p-6 text-muted-foreground">Loading message…</p>}>
+      <Message searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+function formatSize(bytes: number) {
+  return bytes < 1024 * 1024
+    ? `${Math.ceil(bytes / 1024)} KB`
+    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+async function Message({ searchParams }: { searchParams: SearchParams }) {
+  const params = await searchParams;
+  const folder = textParam(params.folder) || "INBOX";
+  const uid = numberParam(params.uid);
+  if (!uid) notFound();
+  const message = await withAccount((account) => getMessage(account, folder, uid));
+  if (!message) notFound();
+
+  return (
+    <>
+      {!message.seen && <MarkRead folder={folder} uid={uid} />}
+      <header className="sticky top-0 z-10 flex justify-between border-b bg-background px-2 py-2">
+        <Link
+          href={mailUrl("/", { folder })}
+          aria-label="Back"
+          className={cn(buttonVariants({ variant: "ghost" }), "size-11")}
+        >
+          <ArrowLeftIcon className="size-5" />
+        </Link>
+        <Link
+          href={mailUrl("/compose", { folder, uid })}
+          className={cn(buttonVariants({ variant: "ghost" }), "h-11 px-4")}
+        >
+          <ReplyIcon className="size-5" /> Reply
+        </Link>
+      </header>
+      <main className="flex-1">
+        <div className="space-y-1 p-4 text-sm break-words text-muted-foreground">
+          <h1 className="text-xl font-semibold text-foreground">{message.subject}</h1>
+          <p className="text-foreground">{message.from}</p>
+          <p>To: {message.to}</p>
+          {message.cc && <p>Cc: {message.cc}</p>}
+          {message.date && <LocalTime date={message.date} full />}
+        </div>
+        {message.attachments.length > 0 && (
+          <ul aria-label="Attachments" className="flex flex-wrap gap-2 px-4 pb-4">
+            {message.attachments.map(({ index, name, size }) => (
+              <li key={index} className="max-w-full">
+                <a
+                  href={mailUrl("/attachment", { folder, uid, index })}
+                  download
+                  className={cn(buttonVariants({ variant: "outline" }), "h-11 max-w-full px-3")}
+                >
+                  <PaperclipIcon />
+                  <span className="truncate">{name}</span>
+                  <span className="text-muted-foreground">{formatSize(size)}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        <MessageBody key={`${folder}:${uid}`} html={message.html} text={message.text} />
+      </main>
+    </>
+  );
+}
