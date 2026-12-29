@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { buildReply } from "@/lib/reply";
+import { formatSize } from "@/lib/params";
 import { cn } from "@/lib/utils";
 
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
@@ -24,10 +25,18 @@ type Props = {
   from: string;
   /** Where Close and a finished Send lead. */
   back: string;
+  title?: string;
   reply?: ReturnType<typeof buildReply>;
+  /** The original message and those of its attachments that can be sent along. */
+  forward?: {
+    account: string;
+    folder: string;
+    uid: number;
+    attachments: { index: number; name: string; size: number }[];
+  };
 };
 
-export function ComposeForm({ accounts, from, back, reply }: Props) {
+export function ComposeForm({ accounts, from, back, title = "New message", reply, forward }: Props) {
   const router = useRouter();
   const [sender, setSender] = useState(from);
   const [pending, setPending] = useState(false);
@@ -38,9 +47,11 @@ export function ComposeForm({ accounts, from, back, reply }: Props) {
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
-    const size = formData
-      .getAll("attachments")
-      .reduce((total, file) => total + (file instanceof File ? file.size : 0), 0);
+    const forwarded = formData.getAll("forwardIndex").map(Number);
+    const size = [
+      ...formData.getAll("attachments").filter((file) => file instanceof File),
+      ...(forward?.attachments ?? []).filter(({ index }) => forwarded.includes(index)),
+    ].reduce((total, file) => total + file.size, 0);
     setError("");
     setWarning("");
     if (size > MAX_ATTACHMENT_BYTES) return setError("Attachments can be 25 MB in total.");
@@ -67,7 +78,7 @@ export function ComposeForm({ accounts, from, back, reply }: Props) {
         <Link href={back} aria-label="Close" className={cn(buttonVariants({ variant: "ghost" }), "size-11")}>
           <XIcon className="size-5" />
         </Link>
-        <h1 className="flex-1 text-xl font-semibold">{reply ? "Reply" : "New message"}</h1>
+        <h1 className="flex-1 text-xl font-semibold">{title}</h1>
         <Button type="submit" disabled={pending} className="h-11 rounded-full px-5">
           <SendIcon aria-hidden />
           {pending ? "Sending…" : "Send"}
@@ -114,7 +125,7 @@ export function ComposeForm({ accounts, from, back, reply }: Props) {
         </div>
         <div className={row}>
           <Label htmlFor="cc" className={label}>Cc</Label>
-          <Input id="cc" name="cc" type="text" inputMode="email" autoCapitalize="none" className={cn(field, "h-12")} />
+          <Input id="cc" name="cc" type="text" inputMode="email" autoCapitalize="none" defaultValue={reply?.cc} className={cn(field, "h-12")} />
         </div>
         <div className={row}>
           <Label htmlFor="subject" className={label}>Subject</Label>
@@ -124,6 +135,21 @@ export function ComposeForm({ accounts, from, back, reply }: Props) {
           <Label htmlFor="attachments" className={label}>Attach</Label>
           <Input id="attachments" name="attachments" type="file" multiple className={cn(field, "h-12 py-2 text-sm text-muted-foreground file:mr-3 file:h-8 file:rounded-full file:bg-secondary file:px-3 file:text-secondary-foreground md:text-sm")} />
         </div>
+        {forward && forward.attachments.length > 0 && (
+          <fieldset className="border-b px-4 py-2">
+            <legend className="sr-only">Attachments of the original message</legend>
+            <input type="hidden" name="forwardAccount" defaultValue={forward.account} />
+            <input type="hidden" name="forwardFolder" defaultValue={forward.folder} />
+            <input type="hidden" name="forwardUid" defaultValue={forward.uid} />
+            {forward.attachments.map(({ index, name, size }) => (
+              <Label key={index} className="min-h-11 gap-3 font-normal">
+                <input type="checkbox" name="forwardIndex" value={index} defaultChecked className="size-5 accent-primary" />
+                <span className="min-w-0 flex-1 truncate">{name}</span>
+                <span className="text-muted-foreground">{formatSize(size)}</span>
+              </Label>
+            ))}
+          </fieldset>
+        )}
         <Label htmlFor="body" className="sr-only">Message</Label>
         <Textarea id="body" name="body" placeholder="Write your message" defaultValue={reply?.text} className={cn(field, "min-h-60 flex-1 p-4")} />
         <input type="hidden" name="inReplyTo" defaultValue={reply?.inReplyTo} />
