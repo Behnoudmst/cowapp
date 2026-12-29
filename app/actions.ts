@@ -79,7 +79,7 @@ export async function markRead(email: string, folder: string, uid: number) {
   await withAccount(email, (account) => setMessageRead(account, folder, uid, true));
 }
 
-const NOT_CHANGED = "The mail server did not make this change. Try again.";
+const NOT_CHANGED = "Nothing was changed. The message may no longer be in this folder. Go back and check.";
 
 /** This and the next two return what went wrong, or null. */
 export async function markUnread(email: string, folder: string, uid: number) {

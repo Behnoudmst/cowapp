@@ -19,7 +19,7 @@ import {
   saveSenderName,
   unlinkAccount,
 } from "./db.ts";
-import { htmlToText, isLoginRejected } from "./imap.ts";
+import { htmlToText, isLoginRejected, openWithMessage } from "./imap.ts";
 import { deliver, isPushEndpoint, sendPush } from "./push.ts";
 import { allowAttempt, clearAttempts } from "./rate-limit.ts";
 import { buildForward, buildReply, otherRecipients } from "./reply.ts";
@@ -337,4 +337,13 @@ test("sign-in attempts are limited until the window passes", () => {
   assert.ok(!allowAttempt("a", 2, 2));
   assert.ok(allowAttempt("a", 2, 16 * 60_000));
   clearAttempts("a");
+});
+
+test("a message that was moved elsewhere is noticed before it is changed", async () => {
+  const client = {
+    mailboxOpen: async () => ({}),
+    fetchOne: async (uid: string) => (uid === "7" ? { uid: 7 } : false),
+  } as unknown as ImapFlow;
+  assert.equal(await openWithMessage(client, "INBOX", 7), true);
+  assert.equal(await openWithMessage(client, "INBOX", 8), false);
 });

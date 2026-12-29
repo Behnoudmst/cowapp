@@ -12,10 +12,12 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { type ReactNode, useState, useTransition } from "react";
 import { deleteForever, markUnread, moveMessage } from "@/app/actions";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Spinner } from "@/components/ui/spinner";
+import { toast } from "@/components/ui/toast";
 import type { Folder } from "@/lib/imap";
 import { cn } from "@/lib/utils";
 
@@ -29,39 +31,56 @@ type Props = {
   forwardHref: string;
 };
 
+type Trigger = "archive" | "delete" | "more";
+
 const item = "h-12 w-full justify-start gap-3 px-3 text-base";
 
 export function MessageActions({ account, folder, uid, folders, back, forwardHref }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
+  const [trigger, setTrigger] = useState<Trigger>("more");
   const [pending, startTransition] = useTransition();
 
   const special = (use: string) => folders.find(({ specialUse }) => specialUse === use)?.path;
   const [inbox, archive, junk, trash] = ["\\Inbox", "\\Archive", "\\Junk", "\\Trash"].map(special);
 
-  function run(action: () => Promise<string | null>) {
+  /** The spinner replaces the icon of the button that was pressed, or of More for anything in the sheet. */
+  function run(pressed: Trigger, done: string, action: () => Promise<string | null>) {
+    setTrigger(pressed);
     setOpen(false);
     setError("");
     startTransition(async () => {
       const problem = await action().catch(() => "The connection was lost. Check the folder before trying again.");
+      if (!problem) toast.add({ title: done });
       // Replaced, so that going back does not lead to a message that is no longer here.
       startTransition(() => (problem ? setError(problem) : router.replace(back)));
     });
   }
 
-  const move = (target: string) => run(() => moveMessage(account, folder, uid, target));
+  const move = (pressed: Trigger, done: string, target: string) =>
+    run(pressed, done, () => moveMessage(account, folder, uid, target));
+  const icon = (name: Trigger, idle: ReactNode) =>
+    pending && trigger === name ? <Spinner className="size-5" /> : idle;
 
   function remove() {
-    if (trash && folder !== trash) return move(trash);
-    if (window.confirm("Delete this message forever?")) run(() => deleteForever(account, folder, uid));
+    if (trash && folder !== trash) return move("delete", "Message deleted", trash);
+    if (window.confirm("Delete this message forever?")) {
+      run("delete", "Message deleted forever", () => deleteForever(account, folder, uid));
+    }
   }
 
   return (
     <>
       {archive && folder !== archive && (
-        <Button variant="ghost" aria-label="Archive" disabled={pending} onClick={() => move(archive)} className="size-11">
-          <ArchiveIcon className="size-5" />
+        <Button
+          variant="ghost"
+          aria-label="Archive"
+          disabled={pending}
+          onClick={() => move("archive", "Message archived", archive)}
+          className="size-11"
+        >
+          {icon("archive", <ArchiveIcon className="size-5" />)}
         </Button>
       )}
       {trash && (
@@ -72,12 +91,12 @@ export function MessageActions({ account, folder, uid, folders, back, forwardHre
           onClick={remove}
           className="size-11"
         >
-          <Trash2Icon className="size-5" />
+          {icon("delete", <Trash2Icon className="size-5" />)}
         </Button>
       )}
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger render={<Button variant="ghost" aria-label="More" disabled={pending} className="size-11" />}>
-          <EllipsisVerticalIcon className="size-5" />
+          {icon("more", <EllipsisVerticalIcon className="size-5" />)}
         </SheetTrigger>
         <SheetContent
           side="bottom"
@@ -95,18 +114,22 @@ export function MessageActions({ account, folder, uid, folders, back, forwardHre
             <ForwardIcon aria-hidden className="size-5" />
             Forward
           </Link>
-          <Button variant="ghost" className={item} onClick={() => run(() => markUnread(account, folder, uid))}>
+          <Button
+            variant="ghost"
+            className={item}
+            onClick={() => run("more", "Marked as unread", () => markUnread(account, folder, uid))}
+          >
             <MailIcon aria-hidden className="size-5" />
             Mark as unread
           </Button>
           {junk && folder !== junk && (
-            <Button variant="ghost" className={item} onClick={() => move(junk)}>
+            <Button variant="ghost" className={item} onClick={() => move("more", "Marked as spam", junk)}>
               <ShieldAlertIcon aria-hidden className="size-5" />
               Mark as spam
             </Button>
           )}
           {junk && folder === junk && inbox && (
-            <Button variant="ghost" className={item} onClick={() => move(inbox)}>
+            <Button variant="ghost" className={item} onClick={() => move("more", "Moved to inbox", inbox)}>
               <InboxIcon aria-hidden className="size-5" />
               Not spam
             </Button>
@@ -115,7 +138,7 @@ export function MessageActions({ account, folder, uid, folders, back, forwardHre
           {folders
             .filter(({ path }) => path !== folder)
             .map(({ path, name }) => (
-              <Button key={path} variant="ghost" className={item} onClick={() => move(path)}>
+              <Button key={path} variant="ghost" className={item} onClick={() => move("more", `Moved to ${name}`, path)}>
                 <FolderIcon aria-hidden className="size-5" />
                 <span className="truncate">{name}</span>
               </Button>

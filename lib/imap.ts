@@ -165,19 +165,26 @@ export async function getAttachments(account: Account, folder: string, uid: numb
   return message?.parsed.attachments.filter((_, index) => indexes.includes(index)) ?? [];
 }
 
+/** Opens the folder and tells whether the message is still there: servers report success for missing ones too. */
+export async function openWithMessage(client: ImapFlow, folder: string, uid: number) {
+  await client.mailboxOpen(folder);
+  return Boolean(await client.fetchOne(String(uid), { uid: true }, { uid: true }));
+}
+
+/** Returns false if the message is gone or the server refused. */
 export function setMessageRead(account: Account, folder: string, uid: number, read: boolean) {
   return withImap(account, async (client) => {
-    await client.mailboxOpen(folder);
+    if (!(await openWithMessage(client, folder, uid))) return false;
     if (read) return client.messageFlagsAdd(String(uid), ["\\Seen"], { uid: true });
     return client.messageFlagsRemove(String(uid), ["\\Seen"], { uid: true });
   });
 }
 
-/** Returns false if the folder is unknown or the server refused. */
+/** Returns false if the folder is unknown, the message is gone or the server refused. */
 export function moveTo(account: Account, folder: string, uid: number, target: string) {
   return withImap(account, async (client) => {
     if (!(await listFolders(client)).some(({ path }) => path === target)) return false;
-    await client.mailboxOpen(folder);
+    if (!(await openWithMessage(client, folder, uid))) return false;
     return Boolean(await client.messageMove(String(uid), target, { uid: true }));
   });
 }
@@ -187,7 +194,7 @@ export function deleteFromTrash(account: Account, folder: string, uid: number) {
   return withImap(account, async (client) => {
     const trash = (await listFolders(client)).find(({ specialUse }) => specialUse === "\\Trash");
     if (!trash || trash.path !== folder) return false;
-    await client.mailboxOpen(folder);
+    if (!(await openWithMessage(client, folder, uid))) return false;
     return Boolean(await client.messageDelete(String(uid), { uid: true }));
   });
 }

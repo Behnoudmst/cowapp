@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import { ServiceWorker } from "@/components/service-worker";
+import { Toaster } from "@/components/ui/toast";
 import { themeScript } from "@/lib/theme";
 import "./globals.css";
 
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <div className="mx-auto flex min-h-dvh max-w-2xl flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
           {children}
         </div>
+        <Toaster />
       </body>
     </html>
   );

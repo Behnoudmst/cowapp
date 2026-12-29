@@ -9,7 +9,9 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { toast } from "@/components/ui/toast";
 import type { buildReply } from "@/lib/reply";
 import { formatSize } from "@/lib/params";
 import { cn } from "@/lib/utils";
@@ -64,7 +66,10 @@ export function ComposeForm({ accounts, from, back, title = "New message", reply
       form.reset();
       setSender(from);
       if (result.warning) setWarning(result.warning);
-      else router.push(back);
+      else {
+        toast.add({ title: "Message sent" });
+        router.push(back);
+      }
     } catch {
       setError("The connection was lost. Check your Sent folder before trying again.");
     } finally {
@@ -80,7 +85,7 @@ export function ComposeForm({ accounts, from, back, title = "New message", reply
         </Link>
         <h1 className="flex-1 text-xl font-semibold">{title}</h1>
         <Button type="submit" disabled={pending} className="h-11 rounded-full px-5">
-          <SendIcon aria-hidden />
+          {pending ? <Spinner aria-hidden /> : <SendIcon aria-hidden />}
           {pending ? "Sending…" : "Send"}
         </Button>
       </header>
