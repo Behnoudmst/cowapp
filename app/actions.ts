@@ -2,8 +2,15 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { db, findAccount } from "@/lib/db";
-import { createClient, isLoginRejected, markMessageRead } from "@/lib/imap";
+import { type Account, db, findAccount, saveSenderName } from "@/lib/db";
+import {
+  createClient,
+  deleteFromTrash,
+  getAttachments,
+  isLoginRejected,
+  moveTo,
+  setMessageRead,
+} from "@/lib/imap";
 import { mailUrl } from "@/lib/params";
 import { isPushEndpoint } from "@/lib/push";
 import { allowAttempt, clearAttempts } from "@/lib/rate-limit";
@@ -56,10 +63,58 @@ export async function removeInbox(email: string) {
   redirect("/");
 }
 
+export async function saveNames(formData: FormData) {
+  const { accounts } = await requireSession();
+  for (const { email } of accounts) saveSenderName(email, text(formData, `name:${email}`));
+  redirect("/");
+}
+
+function isMessage(email: string, folder: string, uid: number) {
+  return typeof email === "string" && typeof folder === "string" && Number.isSafeInteger(uid) && uid > 0;
+}
+
 /** Does not refresh the page: that would download the open message a second time. */
 export async function markRead(email: string, folder: string, uid: number) {
-  if (typeof email !== "string" || typeof folder !== "string" || !Number.isSafeInteger(uid) || uid < 1) return;
-  await withAccount(email, (account) => markMessageRead(account, folder, uid));
+  if (!isMessage(email, folder, uid)) return;
+  await withAccount(email, (account) => setMessageRead(account, folder, uid, true));
+}
+
+const NOT_CHANGED = "The mail server did not make this change. Try again.";
+
+/** This and the next two return what went wrong, or null. */
+export async function markUnread(email: string, folder: string, uid: number) {
+  if (!isMessage(email, folder, uid)) return NOT_CHANGED;
+  return (await withAccount(email, (account) => setMessageRead(account, folder, uid, false))) ? null : NOT_CHANGED;
+}
+
+export async function moveMessage(email: string, folder: string, uid: number, target: string) {
+  if (!isMessage(email, folder, uid) || typeof target !== "string") return NOT_CHANGED;
+  return (await withAccount(email, (account) => moveTo(account, folder, uid, target))) ? null : NOT_CHANGED;
+}
+
+export async function deleteForever(email: string, folder: string, uid: number) {
+  if (!isMessage(email, folder, uid)) return NOT_CHANGED;
+  return (await withAccount(email, (account) => deleteFromTrash(account, folder, uid))) ? null : NOT_CHANGED;
+}
+
+/** The attachments of a forwarded message that were left ticked. Null if one of them could not be loaded. */
+async function forwardedAttachments(formData: FormData, accounts: Account[]) {
+  const indexes = formData.getAll("forwardIndex").map(Number);
+  if (indexes.length === 0) return [];
+  const account = findAccount(accounts, text(formData, "forwardAccount"));
+  if (!account) return null;
+  try {
+    const found = await getAttachments(
+      account,
+      text(formData, "forwardFolder"),
+      Number(text(formData, "forwardUid")),
+      indexes,
+    );
+    return found.length === indexes.length ? found : null;
+  } catch (error) {
+    console.error("Loading forwarded attachments failed:", error);
+    return null;
+  }
 }
 
 export async function sendMessage(formData: FormData): Promise<{ error?: string; warning?: string }> {
@@ -74,7 +129,10 @@ export async function sendMessage(formData: FormData): Promise<{ error?: string;
   const files = formData
     .getAll("attachments")
     .filter((file): file is File => file instanceof File && file.size > 0);
-  if (files.reduce((total, file) => total + file.size, 0) > MAX_ATTACHMENT_BYTES) {
+  const { accounts } = await requireSession();
+  const forwarded = await forwardedAttachments(formData, accounts);
+  if (!forwarded) return { error: "The original attachments could not be loaded, so nothing was sent. Try again." };
+  if ([...files, ...forwarded].reduce((total, file) => total + file.size, 0) > MAX_ATTACHMENT_BYTES) {
     return { error: "Attachments can be 25 MB in total." };
   }
 
@@ -85,16 +143,18 @@ export async function sendMessage(formData: FormData): Promise<{ error?: string;
     text: text(formData, "body"),
     inReplyTo: text(formData, "inReplyTo") || undefined,
     references: text(formData, "references") || undefined,
-    attachments: await Promise.all(
-      files.map(async (file) => ({
-        filename: file.name,
-        contentType: file.type || undefined,
-        content: Buffer.from(await file.arrayBuffer()),
-      })),
-    ),
+    attachments: [
+      ...forwarded.map(({ filename, contentType, content }) => ({ filename, contentType, content })),
+      ...(await Promise.all(
+        files.map(async (file) => ({
+          filename: file.name,
+          contentType: file.type || undefined,
+          content: Buffer.from(await file.arrayBuffer()),
+        })),
+      )),
+    ],
   };
 
-  const { accounts } = await requireSession();
   const account = findAccount(accounts, text(formData, "from"));
   if (!account || account.needs_login) return { error: "Sign in to this inbox again before sending from it." };
   try {

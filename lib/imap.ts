@@ -104,13 +104,15 @@ export function getMailbox(account: Account, folder: string, page: number, searc
 }
 
 async function parseMessage(account: Account, folder: string, uid: number) {
-  const message = await withImap(account, async (client) => {
+  const { folders, message } = await withImap(account, async (client) => {
+    const folders = await listFolders(client);
     await client.mailboxOpen(folder, { readOnly: true });
-    return client.fetchOne(String(uid), { source: true, flags: true }, { uid: true });
+    const message = await client.fetchOne(String(uid), { source: true, flags: true }, { uid: true });
+    return { folders, message };
   });
   if (!message || !message.source) return null;
   // shortcut: the whole message is held in memory, stream parts if very large mail is common.
-  return { parsed: await simpleParser(message.source), seen: message.flags?.has("\\Seen") ?? false };
+  return { folders, parsed: await simpleParser(message.source), seen: message.flags?.has("\\Seen") ?? false };
 }
 
 function addresses(field: AddressObject | AddressObject[] | undefined) {
@@ -120,8 +122,9 @@ function addresses(field: AddressObject | AddressObject[] | undefined) {
 export async function getMessage(account: Account, folder: string, uid: number) {
   const message = await parseMessage(account, folder, uid);
   if (!message) return null;
-  const { parsed, seen } = message;
+  const { folders, parsed, seen } = message;
   return {
+    folders,
     seen,
     subject: parsed.subject || "(no subject)",
     from: addresses(parsed.from),
@@ -157,10 +160,35 @@ export async function getAttachment(account: Account, folder: string, uid: numbe
   return message?.parsed.attachments[index];
 }
 
-export function markMessageRead(account: Account, folder: string, uid: number) {
+export async function getAttachments(account: Account, folder: string, uid: number, indexes: number[]) {
+  const message = await parseMessage(account, folder, uid);
+  return message?.parsed.attachments.filter((_, index) => indexes.includes(index)) ?? [];
+}
+
+export function setMessageRead(account: Account, folder: string, uid: number, read: boolean) {
   return withImap(account, async (client) => {
     await client.mailboxOpen(folder);
-    await client.messageFlagsAdd(String(uid), ["\\Seen"], { uid: true });
+    if (read) return client.messageFlagsAdd(String(uid), ["\\Seen"], { uid: true });
+    return client.messageFlagsRemove(String(uid), ["\\Seen"], { uid: true });
+  });
+}
+
+/** Returns false if the folder is unknown or the server refused. */
+export function moveTo(account: Account, folder: string, uid: number, target: string) {
+  return withImap(account, async (client) => {
+    if (!(await listFolders(client)).some(({ path }) => path === target)) return false;
+    await client.mailboxOpen(folder);
+    return Boolean(await client.messageMove(String(uid), target, { uid: true }));
+  });
+}
+
+/** Only works in Trash, so a wrong request can never destroy mail elsewhere. */
+export function deleteFromTrash(account: Account, folder: string, uid: number) {
+  return withImap(account, async (client) => {
+    const trash = (await listFolders(client)).find(({ specialUse }) => specialUse === "\\Trash");
+    if (!trash || trash.path !== folder) return false;
+    await client.mailboxOpen(folder);
+    return Boolean(await client.messageDelete(String(uid), { uid: true }));
   });
 }
 

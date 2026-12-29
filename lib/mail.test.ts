@@ -16,13 +16,14 @@ import {
   linkAccount,
   markNeedsLogin,
   saveAccount,
+  saveSenderName,
   unlinkAccount,
 } from "./db.ts";
 import { htmlToText, isLoginRejected } from "./imap.ts";
 import { deliver, isPushEndpoint, sendPush } from "./push.ts";
 import { allowAttempt, clearAttempts } from "./rate-limit.ts";
-import { buildReply } from "./reply.ts";
-import { invalidRecipients } from "./smtp.ts";
+import { buildForward, buildReply, otherRecipients } from "./reply.ts";
+import { invalidRecipients, senderOf } from "./smtp.ts";
 import { notifyNewMail } from "./watcher.ts";
 
 process.env.ENCRYPTION_KEY = "test-key-that-is-at-least-32-characters-long";
@@ -54,6 +55,7 @@ test("a database from before several inboxes keeps its sessions and notification
   const check = () => {
     assert.deepEqual(getSessionAccounts("old").map(({ email }) => email), ["old@example.com"]);
     assert.ok(db().prepare("SELECT 1 FROM subscriptions WHERE endpoint = 'old'").get());
+    assert.equal(getAccount("old@example.com")?.name, "");
   };
   check();
   db().close();
@@ -272,6 +274,57 @@ test("replies stay in the conversation", () => {
   assert.match(reply.text, /> Hello\n> Ben$/);
   assert.equal(buildReply({ ...original, subject: "RE: Invoice" }, "").subject, "RE: Invoice");
   assert.equal(buildReply(original, "anna@example.com").to, "ben@example.com");
+});
+
+test("replying to all keeps everyone but yourself, once each", () => {
+  const original = {
+    subject: "Plan",
+    from: "Anna <anna@example.com>",
+    fromAddress: "anna@example.com",
+    replyTo: "",
+    to: '"Smith, John" <john@example.com>, BEN@example.com, anna@example.com',
+    cc: "john@example.com, Carl <carl@example.com>",
+    text: "Hi",
+    references: [],
+  };
+  const reply = buildReply(original, "ben@example.com", true);
+  assert.equal(reply.to, "Anna <anna@example.com>");
+  assert.equal(reply.cc, '"Smith, John" <john@example.com>, "Carl" <carl@example.com>');
+  assert.deepEqual(invalidRecipients(reply.cc), []);
+  assert.equal(buildReply(original, "ben@example.com").cc, "", "a plain reply goes to the sender only");
+
+  const own = { ...original, fromAddress: "ben@example.com", to: "john@example.com", cc: "carl@example.com" };
+  assert.equal(buildReply(own, "ben@example.com", true).to, "john@example.com");
+  assert.equal(buildReply(own, "ben@example.com", true).cc, "carl@example.com");
+  assert.equal(otherRecipients({ ...original, to: "ben@example.com", cc: "" }, "ben@example.com"), "");
+});
+
+test("a forwarded message names its sender and starts a new conversation", () => {
+  const original = {
+    subject: "Invoice",
+    from: "Anna <anna@example.com>",
+    replyTo: "",
+    to: "ben@example.com",
+    date: "2026-12-28T10:00:00.000Z",
+    text: "Hello\n",
+    messageId: "<2@x>",
+    references: ["<1@x>"],
+  };
+  const forward = buildForward(original);
+  assert.equal(forward.to, "");
+  assert.equal(forward.subject, "Fwd: Invoice");
+  assert.equal(forward.inReplyTo + forward.references, "");
+  assert.match(forward.text, /From: Anna <anna@example.com>\nDate: Mon, 28 Dec 2026 10:00:00 GMT\nSubject: Invoice\nTo: ben@example.com\n\nHello$/);
+  assert.equal(buildForward({ ...original, subject: "FW: Invoice" }).subject, "FW: Invoice");
+});
+
+test("a sender name is kept when signing in again", () => {
+  const email = "named@example.com";
+  saveAccount(email, "x");
+  assert.equal(senderOf(getAccount(email)!), email);
+  saveSenderName(email, "  Ben\r\nBcc: thief@example.com ");
+  saveAccount(email, "y");
+  assert.deepEqual(senderOf(getAccount(email)!), { name: "Ben Bcc: thief@example.com", address: email });
 });
 
 test("HTML-only mail can be quoted, without its images", async () => {

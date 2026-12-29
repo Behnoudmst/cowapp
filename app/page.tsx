@@ -1,7 +1,7 @@
 import { InboxIcon, PenLineIcon, SearchXIcon } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
-import { FloatingLink } from "@/components/floating-link";
+import { FloatingLink, FloatingLinks } from "@/components/floating-link";
 import { FolderMenu } from "@/components/folder-menu";
 import { LoadingList } from "@/components/loading";
 import { MessageList } from "@/components/message-list";
@@ -112,7 +112,9 @@ async function Mailbox({ searchParams }: { searchParams: SearchParams }) {
           </nav>
         )}
       </main>
-      <FloatingLink href={mailUrl("/compose", { account })} label="Compose" icon={PenLineIcon} />
+      <FloatingLinks>
+        <FloatingLink href={mailUrl("/compose", { account })} label="Compose" icon={PenLineIcon} />
+      </FloatingLinks>
     </>
   );
 }

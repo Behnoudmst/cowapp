@@ -12,6 +12,7 @@ import {
   SendIcon,
   ShieldAlertIcon,
   Trash2Icon,
+  UserIcon,
   XIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -88,6 +89,14 @@ export function FolderMenu({ inboxes, account, folders, current, publicKey }: Pr
         <Notifications publicKey={publicKey} />
         <div className="px-2">
           <ThemeSwitch />
+          <Link
+            href="/settings"
+            onClick={() => setOpen(false)}
+            className={cn(buttonVariants({ variant: "ghost" }), "h-12 w-full justify-start gap-3 px-3 text-base")}
+          >
+            <UserIcon aria-hidden className="size-5" />
+            Your name
+          </Link>
         </div>
         {account && inboxes.length > 1 && (
           <form action={removeInbox.bind(null, account)} onSubmit={() => setOpen(false)} className="px-2">

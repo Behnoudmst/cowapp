@@ -5,6 +5,8 @@ import { decrypt, encrypt } from "./crypto.ts";
 
 export type Account = {
   email: string;
+  /** Shown next to the address in sent mail. Empty when not chosen. */
+  name: string;
   password_enc: string;
   last_uid: number | null;
   uid_validity: string | null;
@@ -26,7 +28,8 @@ export function db() {
         password_enc TEXT NOT NULL,
         last_uid INTEGER,
         uid_validity TEXT,
-        needs_login INTEGER NOT NULL DEFAULT 0
+        needs_login INTEGER NOT NULL DEFAULT 0,
+        name TEXT NOT NULL DEFAULT ''
       );
       CREATE TABLE IF NOT EXISTS sessions (
         token_hash TEXT PRIMARY KEY,
@@ -48,6 +51,9 @@ export function db() {
         value TEXT NOT NULL
       );
     `);
+    if (!database.prepare("SELECT 1 FROM pragma_table_info('accounts') WHERE name = 'name'").get()) {
+      database.exec("ALTER TABLE accounts ADD COLUMN name TEXT NOT NULL DEFAULT ''");
+    }
     // Sessions used to hold one account each. The column is dropped in place, because replacing the table
     // would also delete every push subscription that belongs to it.
     if (database.prepare("SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'email'").get()) {
@@ -128,6 +134,11 @@ export function saveAccount(email: string, password: string, currentTokenHash = 
          needs_login = 0`,
     )
     .run(email, encrypted);
+}
+
+export function saveSenderName(email: string, name: string) {
+  const clean = name.replace(/[\s\p{Cc}]+/gu, " ").trim().slice(0, 100);
+  db().prepare("UPDATE accounts SET name = ? WHERE email = ?").run(clean, email);
 }
 
 export function markNeedsLogin(email: string) {

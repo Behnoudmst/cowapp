@@ -12,12 +12,16 @@ export function invalidRecipients(field: string) {
     .map(({ name }) => name);
 }
 
+export function senderOf({ name, email }: Pick<Account, "name" | "email">) {
+  return name ? { name, address: email } : email;
+}
+
 /** Sends the message and returns a warning if it was sent but something else went wrong. */
 export async function sendMail(account: Account, mail: Mail.Options) {
   // Built once so the copy in Sent is identical to what was delivered.
   const { message, envelope } = await nodemailer
     .createTransport({ streamTransport: true, buffer: true, newline: "windows" })
-    .sendMail({ ...mail, from: account.email, disableFileAccess: true, disableUrlAccess: true });
+    .sendMail({ ...mail, from: senderOf(account), disableFileAccess: true, disableUrlAccess: true });
 
   const { rejected } = await nodemailer
     .createTransport({

@@ -1,16 +1,18 @@
-import { ArrowLeftIcon, PaperclipIcon, ReplyIcon } from "lucide-react";
+import { ArrowLeftIcon, PaperclipIcon, ReplyAllIcon, ReplyIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { FloatingLink } from "@/components/floating-link";
+import { FloatingLink, FloatingLinks } from "@/components/floating-link";
 import { LoadingPage } from "@/components/loading";
 import { LocalTime } from "@/components/local-time";
 import { MarkRead } from "@/components/mark-read";
+import { MessageActions } from "@/components/message-actions";
 import { MessageBody } from "@/components/message-body";
 import { SenderAvatar } from "@/components/sender-avatar";
 import { buttonVariants } from "@/components/ui/button";
 import { getMessage } from "@/lib/imap";
-import { mailUrl, numberParam, type SearchParams, textParam } from "@/lib/params";
+import { formatSize, mailUrl, numberParam, type SearchParams, textParam } from "@/lib/params";
+import { otherRecipients } from "@/lib/reply";
 import { withAccount } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -20,12 +22,6 @@ export default function MessagePage({ searchParams }: { searchParams: SearchPara
       <Message searchParams={searchParams} />
     </Suspense>
   );
-}
-
-function formatSize(bytes: number) {
-  return bytes < 1024 * 1024
-    ? `${Math.ceil(bytes / 1024)} KB`
-    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
 async function Message({ searchParams }: { searchParams: SearchParams }) {
@@ -38,18 +34,28 @@ async function Message({ searchParams }: { searchParams: SearchParams }) {
     message: await getMessage(account, folder, uid),
   }));
   if (!message) notFound();
+  const back = textParam(params.all) ? "/" : mailUrl("/", { account, folder });
 
   return (
     <>
       {!message.seen && <MarkRead account={account} folder={folder} uid={uid} />}
-      <header className="sticky top-0 z-10 bg-background px-2 py-2">
+      <header className="sticky top-0 z-10 flex flex-wrap items-center gap-1 bg-background px-2 py-2">
         <Link
-          href={textParam(params.all) ? "/" : mailUrl("/", { account, folder })}
+          href={back}
           aria-label="Back"
-          className={cn(buttonVariants({ variant: "ghost" }), "size-11")}
+          className={cn(buttonVariants({ variant: "ghost" }), "mr-auto size-11")}
         >
           <ArrowLeftIcon className="size-5" />
         </Link>
+        <MessageActions
+          key={`${account}:${folder}:${uid}`}
+          account={account}
+          folder={folder}
+          uid={uid}
+          folders={message.folders}
+          back={back}
+          forwardHref={mailUrl("/compose", { account, folder, uid, mode: "forward" })}
+        />
       </header>
       <main className="flex-1 pb-28">
         <h1 className="px-4 text-2xl font-semibold text-balance break-words">{message.subject}</h1>
@@ -81,7 +87,17 @@ async function Message({ searchParams }: { searchParams: SearchParams }) {
         )}
         <MessageBody key={`${account}:${folder}:${uid}`} html={message.html} text={message.text} />
       </main>
-      <FloatingLink href={mailUrl("/compose", { account, folder, uid })} label="Reply" icon={ReplyIcon} />
+      <FloatingLinks>
+        {otherRecipients(message, account) && (
+          <FloatingLink
+            href={mailUrl("/compose", { account, folder, uid, mode: "all" })}
+            label="Reply all"
+            icon={ReplyAllIcon}
+            variant="secondary"
+          />
+        )}
+        <FloatingLink href={mailUrl("/compose", { account, folder, uid })} label="Reply" icon={ReplyIcon} />
+      </FloatingLinks>
     </>
   );
 }
