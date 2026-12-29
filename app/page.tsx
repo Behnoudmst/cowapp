@@ -6,6 +6,7 @@ import { FolderMenu } from "@/components/folder-menu";
 import { LoadingList } from "@/components/loading";
 import { MessageList } from "@/components/message-list";
 import { Notifications } from "@/components/notifications";
+import { RefreshButton } from "@/components/refresh-button";
 import { SearchForm } from "@/components/search-form";
 import { buttonVariants } from "@/components/ui/button";
 import { getAllInboxes } from "@/lib/all-inboxes";
@@ -58,6 +59,7 @@ async function Mailbox({ searchParams }: { searchParams: SearchParams }) {
           </h1>
           {!all && accounts.length > 1 && <p className="truncate text-xs text-muted-foreground">{account}</p>}
         </div>
+        <RefreshButton />
       </header>
       <main className="flex-1 pb-28">
         <div className="px-4 pb-3">

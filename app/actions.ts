@@ -1,6 +1,5 @@
 "use server";
 
-import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db, findAccount } from "@/lib/db";
@@ -57,10 +56,10 @@ export async function removeInbox(email: string) {
   redirect("/");
 }
 
+/** Does not refresh the page: that would download the open message a second time. */
 export async function markRead(email: string, folder: string, uid: number) {
   if (typeof email !== "string" || typeof folder !== "string" || !Number.isSafeInteger(uid) || uid < 1) return;
   await withAccount(email, (account) => markMessageRead(account, folder, uid));
-  refresh();
 }
 
 export async function sendMessage(formData: FormData): Promise<{ error?: string; warning?: string }> {
