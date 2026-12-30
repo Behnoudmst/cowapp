@@ -1,0 +1,52 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please remove passwords, addresses and private mail from everything you paste here.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Include what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a message
+        2. Tap …
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: iPhone 15, iOS 18, added to the Home Screen
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: How do you run cowApp?
+      options:
+        - Coolify
+        - On the mailcow server
+        - Local development
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: cowApp commit
+      description: The output of `git rev-parse --short HEAD`, or the commit Coolify deployed.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines from `docker compose logs cowapp`.
+      render: text

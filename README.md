@@ -1,8 +1,64 @@
-# cowApp
+<div align="center">
+  <img src="public/icon-192.png" alt="" width="88">
 
-A small installable mail app for a mailcow server, with instant notifications for new mail.
+  # cowApp
 
-## Deploy with Coolify
+  **Your mailcow mail on your phone, with instant notifications.**
+
+  [![CI](https://github.com/Behnoudmst/cowapp/actions/workflows/ci.yml/badge.svg)](https://github.com/Behnoudmst/cowapp/actions/workflows/ci.yml)
+  [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+</div>
+
+cowApp is a small mail app for people who run their own [mailcow](https://mailcow.email) server.
+You host it yourself, open it in the browser and add it to your Home Screen. There is no app store involved.
+
+<p align="center">
+  <img src="docs/screenshots/inbox.png" alt="The inbox, with unread messages highlighted" width="30%">
+  <img src="docs/screenshots/message.png" alt="An open message with an attachment" width="30%">
+  <img src="docs/screenshots/menu-dark.png" alt="The menu with inboxes and folders, in dark mode" width="30%">
+</p>
+
+## Features
+
+- **Instant notifications** when mail arrives in the Inbox, on iPhone, Android and desktop browsers that support web push
+- **Several mailboxes** of the same server, separately or together in one list
+- **Everyday mail:** read, search, write, reply, reply all and forward, with up to 25 MB of attachments
+- **Tidy up:** archive, delete, move, mark as spam or mark as unread
+- **Private reading:** scripts in emails never run, and remote images load only when you ask
+- **Dark mode** that also adapts the emails themselves
+- **One container** with a small SQLite file, and no separate database to run
+
+## How it works
+
+```mermaid
+flowchart LR
+  phone[Your phone or browser] <-->|HTTPS| app[cowApp]
+  app <-->|IMAP 993, SMTP 465| mail[mailcow]
+  app -->|Web push| push[Apple, Google, Mozilla or Microsoft]
+  push --> phone
+```
+
+cowApp keeps a connection open to each signed-in inbox, so it hears about new mail right away.
+Your mail stays on the mail server: cowApp fetches it when you open it and doesn't store a copy.
+
+## Security
+
+- **Passwords:** cowApp has to store your mail password to watch for new mail. It is encrypted with AES-256-GCM,
+  using a key that is kept in the server's settings and not in the database.
+  Anyone with access to both can read the passwords, so only use a cowApp server you trust.
+- **Sign-in:** attempts are limited per mailbox and per IP address.
+- **Notifications:** the sender and subject go through your browser's push service, encrypted so that only your device can read them.
+
+Found a vulnerability? See the [security policy](SECURITY.md).
+
+## Get started
+
+You need a mailcow server, a domain name for the app and Docker. HTTPS is required for sign-in and notifications.
+
+- **With Coolify:** follow the steps below.
+- **On the mailcow server itself:** follow the [mailcow server guide](docs/deploy-on-mailcow.md).
+
+### Deploy with Coolify
 
 1. Create an app from this repository with the **Docker Compose** build pack and base directory `/`.
    Don't use the Dockerfile build pack: its rolling updates briefly run two copies, which sends duplicate notifications.
@@ -13,111 +69,6 @@ A small installable mail app for a mailcow server, with instant notifications fo
    All sign-ins come from this address, so one person's typos could otherwise lock everyone out.
 
 Keep the `cowapp-data` volume and the generated key. If either is lost, everyone has to sign in again.
-
-## Deploy on the mailcow server
-
-This runs cowApp next to mailcow and uses mailcow's own nginx and certificate, so no other web server is needed.
-It assumes mailcow is in `/opt/mailcow-dockerized` and uses ports 80 and 443 itself.
-Replace `mail-app.example.com` with your address for the app and `mail.example.com` with your mailcow hostname.
-
-1. Point the DNS of `mail-app.example.com` at the server. If you add an AAAA record, it must be this server's IPv6 address.
-
-2. Download cowApp and create its settings:
-
-   ```bash
-   git clone https://github.com/Behnoudmst/cowapp.git /opt/cowapp
-   cd /opt/cowapp
-   echo "MAIL_HOST=mail.example.com" > .env
-   echo "SERVICE_PASSWORD_64_COWAPP=$(openssl rand -hex 32)" >> .env
-   chmod 600 .env
-   ```
-
-3. Create `/opt/cowapp/docker-compose.override.yaml`, which puts cowApp in mailcow's network:
-
-   ```yaml
-   services:
-     cowapp:
-       networks:
-         - mailcow-network
-
-   networks:
-     mailcow-network:
-       external: true
-       name: mailcowdockerized_mailcow-network
-   ```
-
-   If `docker network ls` shows a different name for the mailcow network, use that one.
-
-4. Start cowApp:
-
-   ```bash
-   docker compose up -d --build
-   ```
-
-5. Add the address to mailcow's certificate. In `/opt/mailcow-dockerized/mailcow.conf`, add it to `ADDITIONAL_SAN`.
-   Separate several names with commas, without spaces or quotes. Leave `ADDITIONAL_SERVER_NAMES` alone: it would show the mailcow page instead.
-
-   ```ini
-   ADDITIONAL_SAN=mail-app.example.com
-   ```
-
-6. Create `/opt/mailcow-dockerized/data/conf/nginx/cowapp.conf`:
-
-   ```nginx
-   server {
-     include /etc/nginx/conf.d/listen_plain.active;
-     include /etc/nginx/conf.d/listen_ssl.active;
-     server_name mail-app.example.com;
-
-     ssl_certificate /etc/ssl/mail/cert.pem;
-     ssl_certificate_key /etc/ssl/mail/key.pem;
-
-     root /web;
-     server_tokens off;
-     # Room for 25 MB of attachments.
-     client_max_body_size 30m;
-
-     location ^~ /.well-known/acme-challenge/ {
-       allow all;
-       default_type "text/plain";
-     }
-
-     location / {
-       if ($scheme = http) {
-         return 301 https://$host$request_uri;
-       }
-       # Looked up on each request, so mailcow's nginx also starts while cowApp is down.
-       resolver 127.0.0.11 valid=30s;
-       set $cowapp cowapp;
-       proxy_pass http://$cowapp:3000;
-       proxy_set_header Host $http_host;
-       proxy_set_header X-Real-IP $remote_addr;
-       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-       proxy_set_header X-Forwarded-Proto $scheme;
-     }
-   }
-   ```
-
-7. Check the file first, because a mistake in it also stops the mailcow website. Restart nginx only if the check succeeds:
-
-   ```bash
-   cd /opt/mailcow-dockerized
-   docker compose exec nginx-mailcow nginx -t && docker compose restart nginx-mailcow
-   docker compose up -d
-   ```
-
-   The last command requests the new certificate. Follow it with `docker compose logs -f acme-mailcow`.
-   Until it is done, the browser warns about the certificate.
-
-8. Open `https://mail-app.example.com` and sign in. No Fail2ban entry is needed: mailcow never bans the private addresses used here.
-
-To update cowApp:
-
-```bash
-cd /opt/cowapp && git pull && docker compose up -d --build
-```
-
-Keep `.env` and the `cowapp-data` volume. If either is lost, everyone has to sign in again.
 
 ## Install on a phone
 
@@ -139,3 +90,13 @@ pnpm install
 pnpm dev
 pnpm test
 ```
+
+## Contribute
+
+Bug reports, ideas and pull requests are welcome. Start with the [contributing guide](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE) © Behnoud Mostafaie
+
+cowApp is an independent project. It is not affiliated with or endorsed by mailcow.
