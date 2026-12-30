@@ -2,6 +2,9 @@
   "name": "cowapp",
   "version": "0.1.0",
   "private": true,
+  "description": "Installable mail app with instant notifications for mailcow servers",
+  "license": "MIT",
+  "repository": "github:Behnoudmst/cowapp",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
