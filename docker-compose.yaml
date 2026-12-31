@@ -1,5 +1,6 @@
 services:
   cowapp:
+    image: ghcr.io/behnoudmst/cowapp:latest
     build: .
     init: true
     restart: unless-stopped
