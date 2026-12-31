@@ -35,8 +35,11 @@ Replace `mail-app.example.com` with your address for the app and `mail.example.c
 4. Start cowApp:
 
    ```bash
-   docker compose up -d --build
+   docker compose pull
+   docker compose up -d
    ```
+
+   The ready-made image is for Intel and AMD servers. On an ARM server, run `docker compose up -d --build` instead, here and for updates.
 
 5. Add the address to mailcow's certificate. In `/opt/mailcow-dockerized/mailcow.conf`, add it to `ADDITIONAL_SAN`.
    Separate several names with commas, without spaces or quotes. Leave `ADDITIONAL_SERVER_NAMES` alone: it would show the mailcow page instead.
@@ -98,7 +101,7 @@ Replace `mail-app.example.com` with your address for the app and `mail.example.c
 To update cowApp:
 
 ```bash
-cd /opt/cowapp && git pull && docker compose up -d --build
+cd /opt/cowapp && git pull && docker compose pull && docker compose up -d
 ```
 
 Keep `.env` and the `cowapp-data` volume. If either is lost, everyone has to sign in again.
